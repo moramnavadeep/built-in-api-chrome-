@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>📖 Novel Studio – Offline AI Writing Suite</title>
+
+<!-- Tokens (do not change these) -->
+<meta http-equiv="origin-trial" content="Ar4SPF/CCs9CpSEVZIt7QfqZ5JvFnU7s2vM1BG3Lk+lzoyIQwR88eGrX8mYAoyPX9D4Xu/BCTfZCsxVsakqgyQQAAAB9eyJvcmlnaW4iOiJodHRwczovL21hcnZlbG91cy1zZWFob3JzZS0zZjBlMTEubmV0bGlmeS5hcHA6NDQzIiwiZmVhdHVyZSI6IkFJV3JpdGVyQVBJIiwiZXhwaXJ5IjoxNzY5NDcyMDAwLCJpc1N1YmRvbWFpbiI6dHJ1ZX0=">
+<meta http-equiv="origin-trial" content="AjM14LcI6+VEtsREj7E88QGm7nEm7dQ8eVFs1pru9/NAEkHPxA8CrWjTlc31WNDY2rzmGrJLGdnsU8c5pPLGywgAAAB/eyJvcmlnaW4iOiJodHRwczovL21hcnZlbG91cy1zZWFob3JzZS0zZjBlMTEubmV0bGlmeS5hcHA6NDQzIiwiZmVhdHVyZSI6IkFJUmV3cml0ZXJBUEkiLCJleHBpcnkiOjE3Njk0NzIwMDAsImlzU3ViZG9tYWluIjp0cnVlfQ==">
+<meta http-equiv="origin-trial" content="Aow0ZcMubItOpS9+8jrFGPeploHfmaYw49rJL8GNILTjMM6y9wth2xNXEYXAhiS9nYURwrF7yo4ie8/0eydx7QAAAACCeyJvcmlnaW4iOiJodHRwczovL21hcnZlbG91cy1zZWFob3JzZS0zZjBlMTEubmV0bGlmeS5hcHA6NDQzIiwiZmVhdHVyZSI6IkFJUHJvb2ZyZWFkZXJBUEkiLCJleHBpcnkiOjE3NzkxNDg4MDAsImlzU3ViZG9tYWluIjp0cnVlfQ==">
+
+<style>
+body {
+  font-family: sans-serif;
+  background: linear-gradient(120deg,#b2fefa,#0ed2f7);
+  margin:0;padding:0;display:flex;flex-direction:column;align-items:center;min-height:100vh;color:#222;
+}
+header {
+  text-align:center;padding:1rem;background:rgba(255,255,255,0.6);width:100%;
+  box-shadow:0 3px 6px rgba(0,0,0,0.2);
+}
+h1{margin:0;font-size:1.8rem;}
+main{margin-top:1rem;width:90%;max-width:800px;}
+textarea{width:100%;height:180px;border:none;border-radius:10px;padding:15px;font-size:1rem;resize:none;box-shadow:0 3px 6px rgba(0,0,0,0.2);outline:none;}
+.btns{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:15px;}
+select{border-radius:25px;padding:10px;margin-left:10px;}
+button{border:none;padding:10px 15px;border-radius:25px;background:#0078ff;color:#fff;font-size:1rem;cursor:pointer;transition:all 0.3s ease;}
+button:hover{background:#005fcc;transform:scale(1.05);}
+pre{margin-top:15px;padding:15px;border-radius:10px;background:rgba(255,255,255,0.8);white-space:pre-wrap;box-shadow:0 3px 6px rgba(0,0,0,0.2);}
+span.error{background: #ffd2d2; color:#d8000c; font-weight:bold;}
+footer{margin-top:auto;padding:10px;text-align:center;font-size:.85rem;opacity:.7;}
+</style>
+</head>
+<body>
+
+<header>
+<h1>NOVEL STUDIO</h1>
+<p>Your On-Device Creative Writing Assistant</p>
+</header>
+
+<main>
+<textarea id="inputText" placeholder="Start your story, paragraph, or idea here..."></textarea>
+
+<div class="btns">
+<button id="btnWrite">✍️ Write</button>
+<label for="toneSelect">Tone:</label>
+<select id="toneSelect">
+  <option value="Formal">Formal</option>
+  <option value="Informal">Informal</option>
+  <option value="Friendly">Friendly</option>
+  <option value="Sarcastic">Sarcastic</option>
+</select>
+<button id="btnRephrase">🎭 Rewriter</button>
+<button id="btnProof">🧹 Proofreader</button>
+</div>
+
+<pre id="outputText">Output will appear here...</pre>
+</main>
+
+<script>
+const input = document.getElementById("inputText");
+const output = document.getElementById("outputText");
+const toneSelect = document.getElementById("toneSelect");
+
+function setLoading(txt){
+  output.textContent = "⏳ " + txt + " (please wait...)";
+}
+
+// --- Tone mapping for Rewriter ---
+const toneMap = {
+  "Formal": "more-formal",
+  "Informal": "more-casual",
+  "Friendly": "more-casual",
+  "Sarcastic": "neutral" // fallback to neutral
+};
+
+// --- Proofreader ---
+let proofreaderInstance;
+async function proofAction() {
+  const txt = input.value.trim();
+  if(!txt) return alert("Enter text to proofread!");
+
+  setLoading("Checking Proofreader availability...");
+  try {
+    const available = await Proofreader.availability();
+    if(available === "unavailable") return output.textContent = "Proofreader API unavailable.";
+
+    if(!proofreaderInstance){
+      proofreaderInstance = await Proofreader.create({
+        expectedInputLanguages: ["en"],
+        monitor(m) {
+          m.addEventListener("downloadprogress", e => {
+            output.textContent = `⏳ Downloading Proofreader model: ${(e.loaded*100).toFixed(1)}%`;
+          });
+        }
+      });
+    }
+
+    setLoading("Proofreading...");
+    const result = await proofreaderInstance.proofread(txt);
+    if(result.corrections.length === 0){
+      output.textContent = "✅ No errors found!\n" + result.corrected;
+      return;
+    }
+
+    output.innerHTML = "";
+    let idx = 0;
+    for(const c of result.corrections){
+      if(c.startIndex > idx){
+        const span = document.createElement("span");
+        span.textContent = txt.slice(idx, c.startIndex);
+        output.appendChild(span);
+      }
+      const err = document.createElement("span");
+      err.textContent = txt.slice(c.startIndex, c.endIndex);
+      err.classList.add("error");
+      output.appendChild(err);
+      idx = c.endIndex;
+    }
+    if(idx < txt.length){
+      const span = document.createElement("span");
+      span.textContent = txt.slice(idx);
+      output.appendChild(span);
+    }
+
+  } catch(e){
+    output.textContent = "Proofreader failed: " + e.message;
+  }
+}
+
+// --- Rewriter ---
+let rewriterInstance;
+async function rewriterAction(){
+  const txt = input.value.trim();
+  if(!txt) return alert("Enter text to rephrase!");
+  setLoading("Checking Rewriter availability...");
+
+  try{
+    const available = await Rewriter.availability();
+    if(available === "unavailable") return output.textContent = "❌ Rewriter API unavailable.";
+
+    const toneValue = toneMap[toneSelect.value] || "neutral";
+
+    if(!rewriterInstance){
+      rewriterInstance = await Rewriter.create({
+        tone: toneValue,
+        monitor(m) {
+          m.addEventListener("downloadprogress", e => {
+            output.textContent = `⏳ Downloading Rewriter model: ${(e.loaded*100).toFixed(1)}%`;
+          });
+        }
+      });
+    }
+
+    setLoading("Rewriting...");
+    const result = await rewriterInstance.rewrite(txt);
+    output.textContent = "🎭 " + result;
+
+  } catch(e){
+    output.textContent = "❌ Rewriter failed: " + e.message;
+  }
+}
+
+// --- Writer ---
+let writerInstance;
+async function writerAction(){
+  const txt = input.value.trim();
+  if(!txt) return alert("Enter text to continue!");
+  setLoading("Checking Writer availability...");
+
+  try{
+    const available = await Writer.availability();
+    if(available === "unavailable") return output.textContent = "❌ Writer API unavailable.";
+
+    if(!writerInstance){
+      writerInstance = await Writer.create({
+        tone: "neutral",
+        monitor(m){
+          m.addEventListener("downloadprogress", e => {
+            output.textContent = `⏳ Downloading Writer model: ${(e.loaded*100).toFixed(1)}%`;
+          });
+        }
+      });
+    }
+
+    setLoading("Generating continuation...");
+    const result = await writerInstance.write(txt);
+    output.textContent = "✍️ " + result;
+
+  } catch(e){
+    output.textContent = "❌ Writer failed: " + e.message;
+  }
+}
+
+document.getElementById("btnWrite").onclick = writerAction;
+document.getElementById("btnRephrase").onclick = rewriterAction;
+document.getElementById("btnProof").onclick = proofAction;
+</script>
+
+<footer>Made with 💙 On-Device AI | Works Offline</footer>
+</body>
+</html>
